@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Портал ДПО - Курсы</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f4f4f4; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        input, select, button { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background: #007bff; color: white; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .error { color: red; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #007bff; color: white; }
+        .nav { margin-bottom: 20px; }
+        .nav a { margin-right: 15px; color: #007bff; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="main">
+    <!-- Здесь будут переключаться страницы -->
+</div>
+
+<script>
+// ====================== ПРОСТАЯ "БАЗА ДАННЫХ" ======================
+let users = JSON.parse(localStorage.getItem('users')) || [];
+let applications = JSON.parse(localStorage.getItem('applications')) || [];
+
+// Админ по умолчанию
+if (!users.find(u => u.login === 'Admin')) {
+    users.push({
+        id: 999,
+        login: 'Admin',
+        password: 'KorokNET',
+        fio: 'Администратор',
+        phone: '8(999)999-99-99',
+        email: 'admin@koroknet.ru',
+        isAdmin: true
+    });
+    localStorage.setItem('users', JSON.stringify(users));
+}
+
+// ====================== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ======================
+function saveData() {
+    localStorage.setItem('users', JSON.stringify(users));
+    localStorage.setItem('applications', JSON.stringify(applications));
+}
+
+function showPage(page) {
+    document.getElementById('main').innerHTML = page;
+}
+
+// ====================== СТРАНИЦА РЕГИСТРАЦИИ ======================
+function renderRegister() {
+    const html = `
+        <h2>Регистрация</h2>
+        <input type="text" id="regLogin" placeholder="Логин (от 6 символов, латиница+цифры)">
+        <input type="password" id="regPass" placeholder="Пароль (минимум 8 символов)">
+        <input type="text" id="regFio" placeholder="ФИО (кириллица)">
+        <input type="text" id="regPhone" placeholder="Телефон: 8(XXX)XXX-XX-XX">
+        <input type="email" id="regEmail" placeholder="E-mail">
+        <button onclick="registerUser()">Создать пользователя</button>
+        <p class="error" id="regError"></p>
+        <p>Уже зарегистрированы? <a href="#" onclick="renderLogin()">Войти</a></p>
+    `;
+    showPage(html);
+}
+
+function registerUser() {
+    const login = document.getElementById('regLogin').value.trim();
+    const pass = document.getElementById('regPass').value.trim();
+    const fio = document.getElementById('regFio').value.trim();
+    const phone = document.getElementById('regPhone').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+
+    const errorEl = document.getElementById('regError');
+
+    if (login.length < 6 || !/^[a-zA-Z0-9]+$/.test(login)) {
+        errorEl.textContent = 'Логин должен быть от 6 символов, только латиница и цифры';
+        return;
+    }
+    if (pass.length < 8) {
+        errorEl.textContent = 'Пароль минимум 8 символов';
+        return;
+    }
+    if (!/^[А-Яа-яЁё\s]+$/.test(fio)) {
+        errorEl.textContent = 'ФИО только кириллица';
+        return;
+    }
+    if (!/^8\(\d{3}\)\d{3}-\d{2}-\d{2}$/.test(phone)) {
+        errorEl.textContent = 'Телефон: 8(XXX)XXX-XX-XX';
+        return;
+    }
+    if (!email.includes('@')) {
+        errorEl.textContent = 'Введите корректный email';
+        return;
+    }
+    if (users.find(u => u.login === login)) {
+        errorEl.textContent = 'Логин уже занят';
+        return;
+    }
+
+    users.push({
+        id: Date.now(),
+        login,
+        password: pass,
+        fio,
+        phone,
+        email,
+        isAdmin: false
+    });
+    saveData();
+    alert('Регистрация успешна!');
+    renderLogin();
+}
+
+// ====================== СТРАНИЦА ЛОГИНА ======================
+function renderLogin() {
+    const html = `
+        <h2>Вход в систему</h2>
+        <input type="text" id="loginInput" placeholder="Логин">
+        <input type="password" id="passInput" placeholder="Пароль">
+        <button onclick="loginUser()">Войти</button>
+        <p class="error" id="loginError"></p>
+        <p>Ещё не зарегистрированы? <a href="#" onclick="renderRegister()">Регистрация</a></p>
+    `;
+    showPage(html);
+}
+
+function loginUser() {
+    const login = document.getElementById('loginInput').value.trim();
+    const pass = document.getElementById('passInput').value.trim();
+    const errorEl = document.getElementById('loginError');
+
+    const user = users.find(u => u.login === login && u.password === pass);
+    if (!user) {
+        errorEl.textContent = 'Неверный логин или пароль';
+        return;
+    }
+
+    localStorage.setItem('currentUser', JSON.stringify(user));
+    if (user.isAdmin) {
+        renderAdminPanel();
+    } else {
+        renderUserDashboard();
+    }
+}
+
+// ====================== ДАШБОРД ПОЛЬЗОВАТЕЛЯ ======================
+function renderUserDashboard() {
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+    const myApps = applications.filter(a => a.userId === user.id);
+
+    let rows = '';
+    myApps.forEach(app => {
+        rows += `<tr>
+            <td>${app.course}</td>
+            <td>${app.startDate}</td>
+            <td>${app.payment}</td>
+            <td><b>${app.status}</b></td>
+        </tr>`;
+    });
+
+    const html = `
+        <h2>Личный кабинет: ${user.fio}</h2>
+        <div class="nav">
+            <a href="#" onclick="renderCreateApplication()">Новая заявка</a> |
+            <a href="#" onclick="renderUserDashboard()">Мои заявки</a> |
+            <a href="#" onclick="logout()">Выход</a>
+        </div>
+        <h3>Мои заявки</h3>
+        <table>
+            <tr><th>Курс</th><th>Дата начала</th><th>Оплата</th><th>Статус</th></tr>
+            ${rows || '<tr><td colspan="4">Заявок пока нет</td></tr>'}
+        </table>
+
+        <h3>Оставить отзыв</h3>
+        <textarea id="review" rows="4" placeholder="Ваш отзыв о курсах..."></textarea>
+        <button onclick="sendReview()">Отправить отзыв</button>
+    `;
+    showPage(html);
+}
+
+function sendReview() {
+    const text = document.getElementById('review').value.trim();
+    if (text) {
+        alert('Спасибо за отзыв! Администратор увидит его.');
+        document.getElementById('review').value = '';
+    }
+}
+
+// ====================== СОЗДАНИЕ ЗАЯВКИ ======================
+function renderCreateApplication() {
+    const html = `
+        <h2>Новая заявка на обучение</h2>
+        <input type="text" id="courseName" placeholder="Название курса">
+        <input type="date" id="startDate">
+        <select id="tranport">
+            <option value="">Трамвай</option>
+            <option value="Машина">Машина</option>
+            <option value="Велосипет">Самокат</option>
+        </select>
+        <select id="payment">
+            <option value="">Выберите способ оплаты</option>
+            <option value="Наличными">Наличными</option>
+            <option value="Перевод по телефону">Перевод по телефону</option>
+        </select>
+        <button onclick="createApplication()">Отправить заявку</button>
+        <p><a href="#" onclick="renderUserDashboard()">Назад к заявкам</a></p>
+    `;
+    showPage(html);
+}
+
+function createApplication() {
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+    const course = document.getElementById('courseName').value.trim();
+    const startDate = document.getElementById('startDate').value;
+    const payment = document.getElementById('payment').value;
+    const tranport = document.getElementById('tranport').value;
+
+    if (!course || !startDate || !payment || !tranport) {
+        alert('Заполните все поля!');
+        return;
+    }
+
+    applications.push({
+        id: Date.now(),
+        userId: user.id,
+        course,
+        startDate,
+        payment,
+        tranport,
+        status: 'Новая'
+    });
+    saveData();
+    alert('Заявка отправлена администратору!');
+    renderUserDashboard();
+}
+
+// ====================== ПАНЕЛЬ АДМИНИСТРАТОРА ======================
+function renderAdminPanel() {
+    let rows = '';
+    applications.forEach((app, index) => {
+        const user = users.find(u => u.id === app.userId);
+        rows += `<tr>
+            <td>${user ? user.fio : 'Неизвестно'}</td>
+            <td>${app.course}</td>
+            <td>${app.startDate}</td>
+            <td>${app.payment}</td>
+            <td>${app.tranport}</td>
+            <td>
+                <select onchange="changeStatus(${index}, this.value)">
+                    <option value="Новая" ${app.status==='Новая'?'selected':''}>Новая</option>
+                    <option value="Идет обучение" ${app.status==='Идет обучение'?'selected':''}>Идет обучение</option>
+                    <option value="Обучение завершено" ${app.status==='Обучение завершено'?'selected':''}>Обучение завершено</option>
+                </select>
+            </td>
+        </tr>`;
+    });
+
+    const html = `
+        <h2>Панель администратора</h2>
+        <a href="#" onclick="logout()">Выход</a>
+        <h3>Все заявки</h3>
+        <table>
+            <tr><th>ФИО</th><th>Курс</th><th>Дата</th><th>Оплата</th><th>Статус</th></tr>
+            ${rows || '<tr><td colspan="5">Заявок нет</td></tr>'}
+        </table>
+    `;
+    showPage(html);
+}
+
+function changeStatus(index, newStatus) {
+    applications[index].status = newStatus;
+    saveData();
+    renderAdminPanel();
+}
+
+function logout() {
+    localStorage.removeItem('currentUser');
+    renderLogin();
+}
+
+// ====================== ЗАПУСК ======================
+renderLogin();
+</script>
+
+</body>
+</html>

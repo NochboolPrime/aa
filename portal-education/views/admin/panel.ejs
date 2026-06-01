@@ -1,0 +1,29 @@
+<%- include('../layout') %>
+<h2>Все заявки</h2>
+<table border="1">
+    <tr>
+        <th>ID</th><th>Пользователь</th><th>Курс</th><th>Дата</th>
+        <th>Оплата</th><th>Статус</th><th>Действие</th>
+    </tr>
+    <% applications.forEach(app => { %>
+    <tr>
+        <td><%= app.id %></td>
+        <td><%= app.fio %> (<%= app.login %>)</td>
+        <td><%= app.course %></td>
+        <td><%= app.start_date %></td>
+        <td><%= app.payment %></td>
+        <td><%= app.status %></td>
+        <td>
+            <form method="POST" action="/admin/update-status">
+                <input type="hidden" name="id" value="<%= app.id %>">
+                <select name="status">
+                    <option value="Новая">Новая</option>
+                    <option value="Идет обучение">Идет обучение</option>
+                    <option value="Обучение завершено">Обучение завершено</option>
+                </select>
+                <button type="submit">Изменить</button>
+            </form>
+        </td>
+    </tr>
+    <% }) %>
+</table>

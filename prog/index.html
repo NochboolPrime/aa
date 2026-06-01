@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Портал ДПО</title>
+    <style>
+        body { font-family: Arial; margin: 20px; background: #f0f0f0; }
+        .container { max-width: 700px; margin: auto; background: white; padding: 20px; border-radius: 8px; }
+        input, select, button, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #999; border-radius: 4px; }
+        button { background: #0066cc; color: white; font-size: 16px; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+        th { background: #0066cc; color: white; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="app"></div>
+
+<script>
+// ==================== НАСТРОЙКИ ====================
+const API = 'http://localhost:3000';   // ← поменяй, если сервер на другом порту
+
+let currentUser = null;
+
+// ==================== ПОМОЩНИКИ ====================
+async function apiPost(endpoint, data) {
+    const res = await fetch(API + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    });
+    return res.json();
+}
+
+function show(html) {
+    document.getElementById('app').innerHTML = html;
+}
+
+function error(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+// ==================== СТРАНИЦЫ ====================
+function loginPage() {
+    show(`
+        <h2>Вход в систему</h2>
+        <input id="lLogin" placeholder="Логин">
+        <input id="lPass" type="password" placeholder="Пароль">
+        <button onclick="doLogin()">Войти</button>
+        <p class="error" id="loginErr"></p>
+        <p>Нет аккаунта? <a href="#" onclick="registerPage()">Зарегистрироваться</a></p>
+    `);
+}
+
+async function doLogin() {
+    const login = document.getElementById('lLogin').value.trim();
+    const pass = document.getElementById('lPass').value.trim();
+
+    const data = await apiPost('/login', {login, password: pass});
+    
+    if (data.success) {
+        currentUser = data.user;
+        if (currentUser.is_admin) adminPage();
+        else userPage();
+    } else {
+        error('loginErr', data.message || 'Ошибка входа');
+    }
+}
+
+// ==================== РЕГИСТРАЦИЯ ====================
+function registerPage() {
+    show(`
+        <h2>Регистрация</h2>
+        <input id="rLogin" placeholder="Логин (6+ символов)">
+        <input id="rPass" type="password" placeholder="Пароль (8+ символов)">
+        <input id="rFio" placeholder="ФИО">
+        <input id="rPhone" placeholder="8(XXX)XXX-XX-XX">
+        <input id="rEmail" placeholder="E-mail">
+        <button onclick="doRegister()">Создать аккаунт</button>
+        <p class="error" id="regErr"></p>
+        <p>Уже есть аккаунт? <a href="#" onclick="loginPage()">Войти</a></p>
+    `);
+}
+
+async function doRegister() {
+    const data = {
+        login: document.getElementById('rLogin').value.trim(),
+        password: document.getElementById('rPass').value.trim(),
+        fio: document.getElementById('rFio').value.trim(),
+        phone: document.getElementById('rPhone').value.trim(),
+        email: document.getElementById('rEmail').value.trim()
+    };
+
+    const res = await apiPost('/register', data);
+    if (res.success) {
+        alert('Регистрация успешна!');
+        loginPage();
+    } else {
+        error('regErr', res.message);
+    }
+}
+
+// ==================== ПОЛЬЗОВАТЕЛЬ ====================
+async function userPage() {
+    const res = await apiPost('/my-apps', {userId: currentUser.id});
+    let rows = res.apps.map(a => `
+        <tr>
+            <td>${a.course}</td>
+            <td>${a.start_date}</td>
+            <td>${a.payment}</td>
+            <td><b>${a.status}</b></td>
+        </tr>
+    `).join('');
+
+    show(`
+        <h2>Личный кабинет — ${currentUser.fio}</h2>
+        <button onclick="newAppPage()">Новая заявка</button>
+        <button onclick="logout()">Выход</button>
+
+        <h3>Мои заявки</h3>
+        <table><tr><th>Курс</th><th>Дата</th><th>Оплата</th><th>Статус</th></tr>${rows || '<tr><td colspan="4">Заявок нет</td></tr>'}</table>
+    `);
+}
+
+function newAppPage() {
+    show(`
+        <h2>Создать заявку</h2>
+        <input id="course" placeholder="Название курса">
+        <input id="date" type="date">
+        <select id="pay">
+            <option value="">Способ оплаты</option>
+            <option value="Наличными">Наличными</option>
+            <option value="Перевод по телефону">Перевод по телефону</option>
+        </select>
+        <button onclick="createApp()">Отправить заявку</button>
+        <button onclick="userPage()">Назад</button>
+    `);
+}
+
+async function createApp() {
+    const data = {
+        userId: currentUser.id,
+        course: document.getElementById('course').value.trim(),
+        startDate: document.getElementById('date').value,
+        payment: document.getElementById('pay').value
+    };
+
+    const res = await apiPost('/new-app', data);
+    if (res.success) {
+        alert('Заявка отправлена!');
+        userPage();
+    } else alert(res.message);
+}
+
+// ==================== АДМИН ====================
+async function adminPage() {
+    const res = await apiPost('/all-apps', {});
+    let rows = res.apps.map(a => `
+        <tr>
+            <td>${a.fio}</td>
+            <td>${a.course}</td>
+            <td>${a.start_date}</td>
+            <td>${a.payment}</td>
+            <td>
+                <select onchange="changeStatus(${a.id}, this.value)">
+                    <option ${a.status==='Новая'?'selected':''}>Новая</option>
+                    <option ${a.status==='Идет обучение'?'selected':''}>Идет обучение</option>
+                    <option ${a.status==='Обучение завершено'?'selected':''}>Обучение завершено</option>
+                </select>
+            </td>
+        </tr>
+    `).join('');
+
+    show(`
+        <h2>Панель администратора</h2>
+        <button onclick="logout()">Выход</button>
+        <h3>Все заявки</h3>
+        <table>
+            <tr><th>ФИО</th><th>Курс</th><th>Дата</th><th>Оплата</th><th>Статус</th></tr>
+            ${rows || '<tr><td colspan="5">Заявок нет</td></tr>'}
+        </table>
+    `);
+}
+
+async function changeStatus(appId, status) {
+    await apiPost('/change-status', {appId, status});
+    adminPage();
+}
+
+function logout() {
+    currentUser = null;
+    loginPage();
+}
+
+// ==================== ЗАПУСК ====================
+loginPage();
+</script>
+</body>
+</html>
